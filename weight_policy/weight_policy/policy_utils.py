@@ -42,7 +42,7 @@ class PolicyUtils:
         metrics: Metrics = None
     ) -> dict:
         if metrics is None:
-            dis_goal, theta_goal = self._calculate_metrics()
+            dis_goal, theta_goal = self._calculate_metrics(odom)
             return {
                 'velocity': np.array(
                     [odom.twist.twist.linear.x,
