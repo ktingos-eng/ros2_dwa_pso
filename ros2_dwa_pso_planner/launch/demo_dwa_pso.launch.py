@@ -11,7 +11,7 @@ def generate_launch_description():
         "config/params.yaml"
     )
 
-    node = Node(
+    planner = Node(
         package="ros2_dwa_pso",
         executable="dwa_pso_planner",
         name="dwa_pso_planner",
@@ -19,4 +19,14 @@ def generate_launch_description():
         parameters=[param_file]
     )
 
-    return LaunchDescription([node])
+    policy = Node(
+        package="weight_policy",
+        executable="weight_policy",
+        name="weight_policy",
+        output="screen"
+    )
+
+    return LaunchDescription([
+        policy,
+        planner
+    ])
