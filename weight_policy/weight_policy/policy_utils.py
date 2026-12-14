@@ -14,9 +14,11 @@ from ament_index_python.packages import get_package_share_directory
 
 class PolicyUtils:
     def __init__(self):
-        self._w_step = 0.1
         self._w_min = 0.1
         self._w_max = 10.0
+
+        self._RESTRICT_WEIGHT_VARIANCE = False
+        self._MAX_WEIGHT_VAR = 0.5
 
         yaml_file = os.path.join(
             get_package_share_directory('ros2_dwa_pso'),
@@ -83,38 +85,31 @@ class PolicyUtils:
                 )
             }
 
-    def map_actions(self, action: NDArray[np.int64]) -> DynamicWeights:
-        weights = self.WEIGHTS_DEF.copy()
-
-        it = 0
-        n_act = dict()
-        for key, lims in self._ACT_LIMITS.items():
-            n_act[key] = lims['min'] + action[it]
-            it+=1
-
-        for key, w0 in self.WEIGHTS_DEF.items():
-            n = n_act[key]
-            weights[key] = w0 + n * self._w_step
+    def map_actions(self, action: NDArray[np.float32]) -> DynamicWeights:
+        w = {}
+        for i, (key, w_def) in enumerate(self.WEIGHTS_DEF.items()):
+            w[key] = w_def + action[i]
 
         return DynamicWeights(
-            **{key: float(value) for key, value in weights.items()}
+            **{key: float(value) for key, value in w.items()}
         )
 
     def _calculate_action_limits(self, w: dict) -> dict:
-        # Lowest possible weights: weight step s
-        # Reduction limit for weight w: -(w/s-1)
-        min_tick = round(self._w_min / self._w_step)
-        max_tick = round(self._w_max / self._w_step)
-
         wl = {}
-        for key, value in w.items():
-            base_tick = round(value / self._w_step)
-            wl[key] = {
-                'min': min_tick - base_tick,
-                'max': max_tick - base_tick,
-            }
-        return wl
+        min_w = self._w_min
+        max_w = self._w_max
+        for key in w.keys():
+            if self._RESTRICT_WEIGHT_VARIANCE:
+                min_w = max(w[key] * (1 - self._MAX_WEIGHT_VAR), self._w_min)
+                max_w = min(w[key] * (1 + self._MAX_WEIGHT_VAR), self._w_max)
 
+            wl[key] = {
+                'min': min_w - w[key],
+                'max': max_w - w[key]
+            }
+            
+        return wl
+    
     def _calculate_metrics(self, odom: Odometry) -> tuple[float, float]:
         dx = self.params['goal_x'] - odom.pose.pose.position.x
         dy = self.params['goal_y'] - odom.pose.pose.position.y
