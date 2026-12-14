@@ -67,7 +67,10 @@ class WeightPolicy(Node):
             self.metrics
         )
 
-        action, _ = self.model.predict(obs)
+        action, _ = self.model.predict(
+            obs,
+            deterministic=True
+        )
 
         weights: DynamicWeights = self.utils.map_actions(
             action
