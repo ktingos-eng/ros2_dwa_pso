@@ -12,7 +12,7 @@
 
 double DwaPsoPlanner::eval_cost(
     const double v, const double w, 
-    const size_t k, planner_types::Trajectory* traj_ = nullptr
+    const size_t k, planner_types::Trajectory* traj_
 )
 {
     // Predict pose
