@@ -247,12 +247,6 @@ planner_types::Window DwaPsoPlanner::compute_dynamic_window(const nav_msgs::msg:
     // Normalize to forward motion only
     wnd.v_min = std::max(wnd.v_min, 0.0);
 
-    // Normalize to braking constaint
-    const double x0 = odom.pose.pose.position.x;
-    const double y0 = odom.pose.pose.position.y;
-    const double dg = std::hypot(x0 - this->goal.x, y0 - this->goal.y);
-
-    wnd.v_max = std::min(wnd.v_max, std::sqrt(2 * al_max * dg));
     wnd.v_max = std::max(wnd.v_max, wnd.v_min);
     
     return wnd;
