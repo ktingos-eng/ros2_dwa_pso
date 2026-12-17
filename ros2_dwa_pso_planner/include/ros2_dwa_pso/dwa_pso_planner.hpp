@@ -36,21 +36,24 @@ class DwaPsoPlanner : public rclcpp::Node {
 
         void init_swarm(std::vector<planner_types::Particle>& swarm, planner_types::Window wnd);
 
-        double eval_cost(const double v, const double w, 
+        double eval_cost(
+            const double v, const double w, 
             const size_t k, planner_types::Trajectory* traj_ = nullptr
         );
-        planner_types::Trajectory eval_trajectory(const nav_msgs::msg::Odometry& odom,
+        planner_types::Trajectory eval_trajectory(
+            const nav_msgs::msg::Odometry& odom,
             const double v, const double w
         );
 
         // Cost-calculation functions
-        double velocity_cost(const double v);
-        double heading_cost(const planner_types::Trajectory& t);
-        double clearence_cost(const planner_types::Trajectory& t);
-        double progress_cost(const double x_hat, const double y_hat);
-        double oscillation_cost(const double w);
+        double velocity_cost();
+        double heading_cost();
+        double clearence_cost();
+        double progress_cost();
+        double oscillation_cost();
+        double terminal_distance_cost();
 
-        double compute_collision_violation(const planner_types::Trajectory& t);
+        double compute_collision_violation();
         int get_cell_val(double x, double y);
 
         void get_params();
@@ -61,10 +64,6 @@ class DwaPsoPlanner : public rclcpp::Node {
         bool check_osc_reset() const;
         void reset_osc_state();
         void update_osc_memory(const double v, const double w);
-
-        // Debug functions
-        void debug_bruteforce_line_scan(const nav_msgs::msg::Odometry& odom_local);
-        void debug_bruteforce_grid_scan(const nav_msgs::msg::Odometry& odom_local);
 
         rclcpp::CallbackGroup::SharedPtr sub_group_;
         rclcpp::CallbackGroup::SharedPtr planner_group_;
@@ -110,7 +109,6 @@ class DwaPsoPlanner : public rclcpp::Node {
         // Init flag
         bool osc_initialized{false};
 
-
         /*
         -------------- ROS params --------------
         */
@@ -145,7 +143,8 @@ class DwaPsoPlanner : public rclcpp::Node {
         int occ_norm{10};
 
         // TBD PARAMS
-        int thr_cost{80};
+        int thr_cost{60};
+        double thr_dis{0.5};
         double osc_reset_dist{0.1}, osc_reset_angle{0.1};
         /*
         -------------- ROS params --------------
