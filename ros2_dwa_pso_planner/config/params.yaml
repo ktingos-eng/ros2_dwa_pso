@@ -4,21 +4,22 @@ dwa_pso_planner:
     goal_y: 0.0
 
     dt_ms: 100.0
-    eps_goal: 0.01
+    eps_goal: 0.1
 
     limits.max_vel.linear: 10.0
     limits.max_vel.angular: 10.0
     limits.max_acc.linear: 2.0
-    limits.max_acc.angular: 1.0
+    limits.max_acc.angular: 4.0
 
     heading_weight: 1.0
     velocity_weight: 2.2
     progress_weight: 2.5
     clearence_weight: 2.0
-    oscillation_weight: 0.7
+    oscillation_weight: 0.2
 
-    reject_oob_trajectories: false
+    reject_oob_trajectories: true
     conditional_osc_cost: true
+    use_robot_footprint: true
 
     imax: 60
     n_par: 30
