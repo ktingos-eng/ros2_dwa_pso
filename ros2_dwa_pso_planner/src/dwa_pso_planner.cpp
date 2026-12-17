@@ -117,6 +117,20 @@ void DwaPsoPlanner::plannerCB()
 
     geometry_msgs::msg::Twist cmd_vel;
 
+    // Reset oscillation memory
+    if (this->COND_OSC_COST) {
+        if (!this->osc_initialized || this->check_osc_reset()) {
+            this->reset_osc_state();
+        }
+    }
+
+    double x = this->odom.pose.pose.position.x;
+    double y = this->odom.pose.pose.position.y;
+    this->dis_goal = std::hypot(
+        goal.x - x,
+        goal.y - y
+    );
+
     auto t0 = this->now();
     cmd_vel = this->pso_optimize_cmd(this->wnd_curr);
     // cmd_vel = this->grid_optimize_cmd(this->odom);
@@ -124,8 +138,8 @@ void DwaPsoPlanner::plannerCB()
     // Calculate Metrics
     this->comp_time = (this->now() - t0).seconds();
 
-    const double x = this->odom.pose.pose.position.x;
-    const double y = this->odom.pose.pose.position.y;
+    x = this->odom.pose.pose.position.x;
+    y = this->odom.pose.pose.position.y;
     this->robot_clearence = this->get_cell_val(x,y);
 
     const double phi = get_yaw(this->odom.pose.pose.orientation);

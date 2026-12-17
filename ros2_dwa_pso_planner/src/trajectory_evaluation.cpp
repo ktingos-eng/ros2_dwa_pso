@@ -10,59 +10,78 @@
 #include <algorithm>
 #include <limits>
 
-double DwaPsoPlanner::eval_cost(const double v, const double w,
-    const size_t k, planner_types::Trajectory* traj_
+double DwaPsoPlanner::eval_cost(
+    const double v, const double w, 
+    const size_t k, planner_types::Trajectory* traj_ = nullptr
 )
 {
     // Predict pose
-    planner_types::Trajectory t = eval_trajectory(this->odom, v, w);
+    this->tcurr = eval_trajectory(this->odom, v, w);
 
-    const double q = compute_collision_violation(t);
+    const double q = compute_collision_violation();
 
-    const double penalty = alpha_(k) * std::pow(beta_(q),gamma_(q));
-
-    std::vector<double> costs;
-    costs.push_back(velocity_cost(t.vel.v));
-    costs.push_back(heading_cost(t));
-    costs.push_back(clearence_cost(t));
-    costs.push_back(progress_cost(
-        t.predicted_pose.x_hat,
-        t.predicted_pose.y_hat)
-    );
-    costs.push_back(oscillation_cost(t.vel.w));
-
-    std::vector<double> weights;
-    weights.push_back(this->w_vel);
-    weights.push_back(this->w_head);
-    weights.push_back(this->w_clear);
-    weights.push_back(this->w_prog);
-    weights.push_back(this->w_osc);
-
-    const double sum_w = std::accumulate(weights.begin(), weights.end(), 0);
-
-    // Move trajectory object to pointer, if requested
-    if(traj_!=nullptr){
-        t.info.COLLISION = q > 0;
-
-        t.info.scores.vel = costs[0] / sum_w;
-        t.info.scores.head = costs[1] / sum_w;
-        t.info.scores.clearence = costs[2] / sum_w;
-        t.info.scores.progress = costs[3] / sum_w;
-        t.info.scores.oscillation = costs[4] / sum_w;
-        t.info.scores.collision = penalty;
-
-        *traj_ = std::move(t);
-    };
+    const double penalty = alpha_(k) * std::pow(beta_(q), gamma_(q));
 
     double total_cost = 0.0;
-    for(double& c : costs){
-        total_cost += c;
+
+    if (this->dis_goal <= this->thr_dis) {
+
+        // Terminal approach mode
+        total_cost = terminal_distance_cost();
+
+        if (traj_ != nullptr) {
+            this->tcurr.info.scores.progress = total_cost;
+            this->tcurr.info.scores.head = 0.0;
+            this->tcurr.info.scores.clearence = 0.0;
+            this->tcurr.info.scores.oscillation = 0.0;
+            this->tcurr.info.scores.vel = 0.0;
+        }
+
+    } else {
+
+        // Navigation mode
+        const std::vector<double> costs = {
+            progress_cost(),
+            heading_cost(),
+            clearence_cost(),
+            oscillation_cost(),
+            velocity_cost()
+        };
+
+        const std::vector<double> weights = {
+            this->w_prog,
+            this->w_head,
+            this->w_clear,
+            this->w_osc,
+            this->w_vel
+        };
+
+        const double sum_w = std::accumulate(
+            weights.begin(), weights.end(), 0.0
+        );
+
+        total_cost = std::accumulate(
+            costs.begin(), costs.end(), 0.0
+        ) / sum_w;
+
+        if (traj_ != nullptr) {
+            this->tcurr.info.scores.progress = costs[0] / sum_w;
+            this->tcurr.info.scores.head = costs[1] / sum_w;
+            this->tcurr.info.scores.clearence = costs[2] / sum_w;
+            this->tcurr.info.scores.oscillation = costs[3] / sum_w;
+            this->tcurr.info.scores.vel = costs[4] / sum_w;
+        }
     }
 
-    total_cost = total_cost / sum_w;
-    
-    // Return objective function cost value
-    return (penalty + total_cost);
+    // Move trajectory object to pointer, if requested
+    if (traj_ != nullptr) {
+        this->tcurr.info.COLLISION = q > 0;
+        this->tcurr.info.scores.collision = penalty;
+
+        *traj_ = std::move(this->tcurr);
+    }
+
+    return penalty + total_cost;
 }
 
 planner_types::Trajectory DwaPsoPlanner::eval_trajectory(
@@ -189,9 +208,9 @@ planner_types::Trajectory DwaPsoPlanner::eval_trajectory(
     return t;
 }
 
-double DwaPsoPlanner::compute_collision_violation(const planner_types::Trajectory& t) {
+double DwaPsoPlanner::compute_collision_violation() {
     int c_max = 0;
-    for(const auto& p : t.path.poses){
+    for(const auto& p : this->tcurr.path.poses){
         const double x = p.pose.position.x;
         const double y = p.pose.position.y;
 
@@ -212,9 +231,10 @@ double DwaPsoPlanner::compute_collision_violation(const planner_types::Trajector
     return 0.0;
 }
 
-double DwaPsoPlanner::velocity_cost(const double v){
+double DwaPsoPlanner::velocity_cost(){
     const double v_max = this->wnd_curr.v_max;
     const double v_min = this->wnd_curr.v_min;
+    const double v = this->tcurr.vel.v;
 
     if(std::fabs(v_max - v_min) < 1e-9) {
         return 0.0;
@@ -223,10 +243,10 @@ double DwaPsoPlanner::velocity_cost(const double v){
     return this->w_vel * (v_max - v) / (v_max - v_min);
 }
 
-double DwaPsoPlanner::heading_cost(const planner_types::Trajectory& t){
-    const double x_hat = t.predicted_pose.x_hat;
-    const double y_hat = t.predicted_pose.y_hat;
-    const double phi_hat = t.predicted_pose.phi_hat;
+double DwaPsoPlanner::heading_cost(){
+    const double x_hat = this->tcurr.predicted_pose.x_hat;
+    const double y_hat = this->tcurr.predicted_pose.y_hat;
+    const double phi_hat = this->tcurr.predicted_pose.phi_hat;
 
     const double dx = this->goal.x - x_hat;
     const double dy = this->goal.y - y_hat;
@@ -238,12 +258,12 @@ double DwaPsoPlanner::heading_cost(const planner_types::Trajectory& t){
     return this->w_head * std::pow(std::sin(dphi / 2),2);
 }
 
-double DwaPsoPlanner::clearence_cost(const planner_types::Trajectory& t){
+double DwaPsoPlanner::clearence_cost(){
     constexpr double MAX_OCC_COST = 100.0;
 
     // Min cost --> 0
     int max_cost = -1;
-    for(const auto& p : t.path.poses){
+    for(const auto& p : this->tcurr.path.poses){
         const double x = p.pose.position.x;
         const double y = p.pose.position.y;
 
@@ -256,46 +276,55 @@ double DwaPsoPlanner::clearence_cost(const planner_types::Trajectory& t){
 }
 
 // Terminal eucledian distance
-double DwaPsoPlanner::progress_cost(const double x_hat, const double y_hat){
+double DwaPsoPlanner::progress_cost(){
     const double x0 = this->odom.pose.pose.position.x;
     const double y0 = this->odom.pose.pose.position.y;
     const double xg = this->goal.x;
     const double yg = this->goal.y;
+    const double x_hat = this->tcurr.predicted_pose.x_hat;
+    const double y_hat = this->tcurr.predicted_pose.y_hat;
 
     const double d0 = std::hypot(xg - x0, yg - y0);
+    const double d_hat = std::hypot(xg - x_hat, yg - y_hat);
+
     if (d0 < 1e-9) {
         return 0.0;
     }
 
-    const double d_hat = std::hypot(xg - x_hat, yg - y_hat);
-
     return this->w_prog * (d_hat / d0);
 }
 
-double DwaPsoPlanner::oscillation_cost(const double w){
+double DwaPsoPlanner::terminal_distance_cost(){
+    const double x_hat = this->tcurr.predicted_pose.x_hat;
+    const double y_hat = this->tcurr.predicted_pose.y_hat;
+    const double xg = this->goal.x;
+    const double yg = this->goal.y;
+
+    const double d_hat = std::hypot(xg - x_hat, yg - y_hat);
+
+    return d_hat / (d_hat + this->thr_dis);
+}
+
+double DwaPsoPlanner::oscillation_cost()
+{
+    const double w = this->tcurr.vel.w;
     const double w_curr = this->odom.twist.twist.angular.z;
     const double aa_max = this->limits.max_acc.angular;
     const double dt = this->dt_ms * 1e-3;
 
-    const double osc_cost = this->w_osc * std::abs(w - w_curr) / (aa_max * dt);
-    
-    if(this->COND_OSC_COST) {
-        
-        if(!this->osc_initialized){
-            this->reset_osc_state();
-        }
+    const double osc_cost =
+        this->w_osc * std::abs(w - w_curr) / (aa_max * dt);
 
-        if(this->check_osc_reset()){
-            this->reset_osc_state();
-        }
+    if (!this->COND_OSC_COST) {
+        return osc_cost;
+    }
 
-        const int w_sign = signed_dir(w);
+    const int w_sign = signed_dir(w);
 
-        if(w_sign !=0 && last_w_sign !=0 && w_sign != last_w_sign){
-            return osc_cost;
-        }
-
-    } else {
+    if (w_sign != 0 &&
+        this->last_w_sign != 0 &&
+        w_sign != this->last_w_sign)
+    {
         return osc_cost;
     }
 
